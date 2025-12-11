@@ -1,0 +1,20 @@
+doctype html
+html
+  head
+    meta(charset="utf-8")
+    meta(name="viewport", content="width=device-width, initial-scale=1")
+    title To-Do List
+    link(rel="stylesheet", href="/styles.css") 
+    link(rel="stylesheet", href="https://cdn.jsdelivr.net/npm/notyf@3/notyf.min.css")
+  body
+    header
+      h1 To-Do List
+    main
+      block content
+    script(src="https://cdn.jsdelivr.net/npm/notyf@3/notyf.min.js")
+    script.
+      window.notyf = new Notyf({
+        duration: 2500,
+        position: { x: 'right', y: 'top' }
+      });
+    script(src="/main.js")

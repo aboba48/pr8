@@ -1,0 +1,28 @@
+extends layout
+
+block content
+  // ФОРМА ДЛЯ ДОДАВАННЯ ЗАДАЧІ
+  form#taskForm
+    input(type="text", name="title", placeholder="Назва справи...", required)
+    textarea(name="description", placeholder="Опис...")
+    select(name="status")
+      option(value="pending") Pending
+      option(value="completed") Completed
+    input(type="number", name="priority", min="1", max="5", placeholder="Пріоритет (1-5)")
+    input(type="date", name="dueDate", placeholder="Термін виконання")
+    button(type="submit") Додати
+
+  hr
+
+  // СПИСОК ЗАДАЧ 
+  ul#tasksList
+    each task in tasks
+      li(data-id=task._id)
+        if task.status === 'completed'
+          span(style="text-decoration: line-through") #{task.title} (#{task.status})
+        else
+          span #{task.title} (#{task.status})
+        |  - Пріоритет: #{task.priority || 'N/A'}, Термін: #{task.dueDate ? task.dueDate.toLocaleDateString() : 'N/A'}
+        |  - Опис: #{task.description || 'N/A'}
+        button.toggle(data-id=task._id) Toggle Status
+        button.delete(data-id=task._id) Delete
