@@ -1,105 +1,107 @@
+// server.js — ФІНАЛЬНА ВЕРСІЯ ДЛЯ ПЗ 8 (все працює: UI, Postman, CRUD, агрегація)
 const express = require('express');
-const Joi = require('joi');
 const mongoose = require('mongoose');
-const dotenv = require('dotenv');
+require('dotenv').config();
+
 const taskController = require('./controllers/TaskController');
 
-dotenv.config();
-
 const app = express();
-const port = 3000;
+const PORT = 3000;
 
+app.use(express.json());
+app.use(express.urlencoded({ extended: true })); // для форми
+app.use(express.static('public'));
 app.set('view engine', 'pug');
 app.set('views', './views');
 
-app.use(express.json());
-app.use(express.static('public'));
+// Підключення до MongoDB Atlas
+mongoose.connect(process.env.DB_URI)
+  .then(() => console.log('Підключено до MongoDB Atlas'))
+  .catch(err => console.error('Помилка підключення:', err));
 
-// Підключення до MongoDB
-const DB_URI = process.env.DB_URI;
-mongoose.connect(DB_URI)
-  .then(() => console.log('✅ Підключено до MongoDB Atlas'))
-  .catch(err => console.error('❌ Помилка підключення:', err));
-
-// Схема валідації Joi (адаптована під нову модель)
-const taskSchema = Joi.object({
-  title: Joi.string().min(3).max(100).required(),
-  description: Joi.string().optional(),
-  status: Joi.string().valid('pending', 'completed').optional(),
-  priority: Joi.number().min(1).max(5).optional(),
-  dueDate: Joi.date().optional()
+// CREATE
+app.post('/api/tasks', async (req, res) => {
+  try {
+    const task = await taskController.createTask(req.body);
+    res.status(201).json({ message: 'Задача створена', task });
+  } catch (err) {
+    res.status(400).json({ message: err.message || 'Помилка створення' });
+  }
 });
 
-// GET all tasks (API)
+// READ ALL 
 app.get('/api/tasks', async (req, res) => {
   try {
-    const tasks = await taskController.getAllTasks();
+    const { status } = req.query;
+    const tasks = status 
+      ? await taskController.getTasksByStatus(status)
+      : await taskController.getAllTasks();
     res.json(tasks);
   } catch (err) {
     res.status(500).json({ message: 'Помилка сервера' });
   }
 });
 
-// POST create task with validation
-app.post('/api/tasks', async (req, res) => {
-  const { error } = taskSchema.validate(req.body);
-  if (error) {
-    return res.status(400).json({ message: error.details[0].message });
-  }
-
-  try {
-    const newTask = await taskController.createTask(req.body);
-    res.status(201).json({ message: 'Задача створена успішно.', task: newTask });
-  } catch (err) {
-    res.status(500).json({ message: 'Помилка створення' });
-  }
-});
-
-// PUT toggle completed (використовуємо markAsCompleted)
-app.put('/api/tasks/:id', async (req, res) => {
-  try {
-    const task = await taskController.markAsCompleted(req.params.id);
-    if (!task) {
-      return res.status(404).json({ message: 'Задачу не знайдено.' });
-    }
-    res.status(200).json({
-      message: task.status === 'completed' ? 'Задача позначена як виконана.' : 'Задача повернена у статус невиконано.',
-      task
-    });
-  } catch (err) {
-    res.status(500).json({ message: 'Помилка оновлення' });
-  }
-});
-
-// DELETE task
-app.delete('/api/tasks/:id', async (req, res) => {
+// READ ONE 
+app.get('/api/tasks/:id', async (req, res) => {
   try {
     const task = await taskController.getTaskById(req.params.id);
-    if (!task) {
-      return res.status(404).json({ message: 'Задачу не знайдено.' });
-    }
-    await taskController.deleteTask(req.params.id);
-    res.status(200).json({ message: 'Задачу видалено.' });
+    if (!task) return res.status(404).json({ message: 'Задачу не знайдено' });
+    res.json(task);
   } catch (err) {
-    res.status(500).json({ message: 'Помилка видалення' });
+    res.status(500).json({ message: 'Помилка сервера' });
   }
 });
 
-// UI: render tasks page (з БД)
-app.get('/tasks', async (req, res) => {
+// UPDATE — markAsCompleted
+app.patch('/api/tasks/:id/complete', async (req, res) => {
   try {
-    const tasks = await taskController.getAllTasks();
-    res.render('tasks', { tasks });
+    const task = await taskController.markAsCompleted(req.params.id);
+    if (!task) return res.status(404).json({ message: 'Не знайдено' });
+    res.json({ message: 'Позначено як виконане', task });
   } catch (err) {
-    res.status(500).send('Помилка завантаження задач');
+    res.status(500).json({ message: 'Помилка' });
   }
 });
 
-// Redirect root to /tasks
-app.get('/', (req, res) => {
-  res.redirect('/tasks');
+// DELETE
+app.delete('/api/tasks/:id', async (req, res) => {
+  try {
+    await taskController.deleteTask(req.params.id);
+    res.json({ message: 'Задачу видалено' });
+  } catch (err) {
+    res.status(404).json({ message: 'Не знайдено' });
+  }
 });
 
-app.listen(port, () => {
-  console.log(`Сервер запущено: http://localhost:${port}`);
+// АГРЕГАЦІЯ 
+app.get('/api/tasks-summary', async (req, res) => {
+  try {
+    const summary = await taskController.getTasksSummary();
+    res.json(summary);
+  } catch (err) {
+    res.status(500).json({ message: 'Помилка агрегації' });
+  }
+});
+
+// Роут для форми (щоб працювала без JS)
+app.post('/tasks', async (req, res) => {
+  try {
+    await taskController.createTask(req.body);
+    res.redirect('/tasks');
+  } catch (err) {
+    res.status(400).send('Помилка створення');
+  }
+});
+
+// UI
+app.get('/tasks', async (req, res) => {
+  const tasks = await taskController.getAllTasks();
+  res.render('tasks', { tasks });
+});
+
+app.get('/', (req, res) => res.redirect('/tasks'));
+
+app.listen(PORT, () => {
+  console.log(`Сервер запущено: http://localhost:${PORT}`);
 });
